@@ -1,0 +1,43 @@
+name: Quality Gate
+
+on:
+  - push
+  - pull_request
+
+jobs:
+  quality-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Prepare environment file
+        run: cp .env.example .env
+
+      - name: Start stack cleanly
+        run: docker compose down -v && docker compose up -d --build --wait
+
+      - name: Verify edge health
+        run: curl -sf http://localhost:8000/health
+
+      - name: Run quality gate
+        run: python3 evals/gate.py --output evals/reports/latest.json
+
+      - name: Collect stack diagnostics on failure
+        if: failure()
+        continue-on-error: true
+        run: |
+          docker compose ps
+          docker compose logs --tail=80 app otel-collector
+
+      - name: Upload evaluation report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: quality-gate-report
+          path: evals/reports/latest.json
+          if-no-files-found: ignore
+
+      - name: Tear down stack
+        if: always()
+        run: docker compose down -v

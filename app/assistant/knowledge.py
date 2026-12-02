@@ -63,8 +63,15 @@ def upsert_document(tenant_id: str, doc_id: str, title: str, content: str) -> No
 
 def delete_document(tenant_id: str, doc_id: str) -> bool:
     with db.connect() as conn:
-        deleted = conn.execute("DELETE FROM documents WHERE tenant_id = %s AND doc_id = %s",
-                               (tenant_id, doc_id)).rowcount
+        deleted = conn.execute(
+            "DELETE FROM documents WHERE tenant_id = %s AND doc_id = %s",
+            (tenant_id, doc_id),
+        ).rowcount
+        if deleted > 0:
+            conn.execute(
+                "DELETE FROM chunks WHERE tenant_id = %s AND doc_id = %s",
+                (tenant_id, doc_id),
+            )
     return deleted > 0
 
 
@@ -76,17 +83,25 @@ def list_documents(tenant_id: str) -> list[dict]:
 
 
 def reindex(tenant_id: str) -> dict:
-    """Indexa os documentos novos ou alterados da empresa. Documentos sem mudança são pulados."""
+    """Reconcilia o índice vetorial com os documentos ativos da empresa de forma idempotente."""
     with db.connect() as conn:
         documents = conn.execute("SELECT doc_id, title, content, content_hash FROM documents WHERE tenant_id = %s",
                                  (tenant_id,)).fetchall()
         indexed = {r[0]: r[1] for r in conn.execute(
             "SELECT DISTINCT doc_id, doc_hash FROM chunks WHERE tenant_id = %s", (tenant_id,)).fetchall()}
 
-    summary = {"indexed": [], "unchanged": []}
+    current_doc_ids = {doc_id for doc_id, _, _, _ in documents}
+    removed = sorted(set(indexed.keys()) - current_doc_ids)
+    if removed:
+        with db.connect() as conn:
+            for stale_doc_id in removed:
+                conn.execute("DELETE FROM chunks WHERE tenant_id = %s AND doc_id = %s", (tenant_id, stale_doc_id))
+
+    reindexed: list[str] = []
+    unchanged: list[str] = []
     for doc_id, title, content, doc_hash in documents:
         if indexed.get(doc_id) == doc_hash:
-            summary["unchanged"].append(doc_id)
+            unchanged.append(doc_id)
             continue
         pieces = chunk(title, content)
         vectors = llm.embed(pieces) if pieces else []
@@ -98,8 +113,16 @@ def reindex(tenant_id: str) -> dict:
                     "VALUES (%s, %s, %s, %s, %s, %s, %s::vector)",
                     (tenant_id, doc_id, doc_hash, ordinal, title, text, db.vector_literal(vector)),
                 )
-        summary["indexed"].append(doc_id)
-    log.info("reindex tenant=%s indexed=%s unchanged=%s", tenant_id, summary["indexed"], summary["unchanged"])
+        reindexed.append(doc_id)
+
+    summary = {"indexed": reindexed, "unchanged": unchanged, "removed": removed}
+    log.info(
+        "reindex tenant=%s indexed=%s unchanged=%s removed=%s",
+        tenant_id,
+        summary["indexed"],
+        summary["unchanged"],
+        summary["removed"],
+    )
     return summary
 
 

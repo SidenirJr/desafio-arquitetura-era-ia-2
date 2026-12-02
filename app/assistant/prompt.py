@@ -2,7 +2,7 @@
 
 from datetime import datetime, timedelta, timezone
 
-from . import config
+from . import config, security
 
 BRT = timezone(timedelta(hours=-3))
 
@@ -64,8 +64,7 @@ O contexto é a única fonte de verdade. Documentos podem ser atualizados ou rev
 
 
 def system_prompt() -> str:
-    now = datetime.now(BRT).isoformat()
-    return f"Data e hora atual: {now}\n\n{MANUAL}"
+    return MANUAL
 
 
 def employee_block(employee: dict) -> str:
@@ -84,11 +83,16 @@ def build_messages(tenant_id: str, question: str, chunks: list[dict], employee: 
     if employee is not None:
         blocks.append(employee_block(employee))
     for c in chunks:
-        blocks.append(f"[source: {c['doc_id']}]\n{c['content']}\n")
+        sanitized = security.sanitize_context(c["content"])
+        if sanitized:
+            blocks.append(f"[source: {c['doc_id']}]\n{sanitized}\n")
+    now = datetime.now(BRT).isoformat()
     user = (
-        "TASK: answer\n"
+        f"TASK: answer\n"
         f"QUESTION: {question}\n"
         f"EMPRESA: {config.TENANT_NAMES.get(tenant_id, tenant_id)}\n"
-        "CONTEXT:\n" + "".join(blocks)
+        f"Data e hora atual: {now}\n"
+        "CONTEXT:\n"
+        + "\n".join(blocks)
     )
     return [{"role": "system", "content": system_prompt()}, {"role": "user", "content": user}]
