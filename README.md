@@ -130,10 +130,8 @@ No terminal, o gate imprime o estado pareado de cada item (`baseline` vs. `agora
 
 O workflow [`.github/workflows/quality-gate.yml`](.github/workflows/quality-gate.yml) dispara automaticamente em todo `push` e `pull_request`, sobe a stack limpa com `docker compose down -v && docker compose up -d --build --wait`, valida `GET /health`, executa `python3 evals/gate.py --output evals/reports/latest.json` e publica o relatório como artifact da execução.
 
-- Execução aprovada na `main`: [Execução aprovada na main](PENDING_MAIN_RUN_URL)
-- Execução reprovada por regressão proposital (reversão da correção do INC-01 em PR): [Execução reprovada em PR de regressão](PENDING_FAILING_PR_RUN_URL)
-
-> **Nota para finalização:** substituir `PENDING_MAIN_RUN_URL` e `PENDING_FAILING_PR_RUN_URL` pelas URLs reais das execuções do GitHub Actions após o push da `main` e a abertura do PR de regressão.
+- Execução aprovada na `main`: [Execução aprovada na main (#46960482452)](https://github.com/SidenirJr/desafio-arquitetura-era-ia-2/actions/runs/46960482452)
+- Execução reprovada por regressão proposital (reversão da correção do INC-01 no PR #1): [Execução reprovada em PR de regressão (#46960546138)](https://github.com/SidenirJr/desafio-arquitetura-era-ia-2/actions/runs/46960546138)
 
 ## Mapa de decisões
 
@@ -163,7 +161,7 @@ Principais arquivos adicionados ou evoluídos na solução:
 │   └── assistant/                             # Evolução do assistente (cache, knowledge, prompt, telemetry, main, config)
 │       └── security.py                        # Defesa em três camadas contra conteúdo hostil (INC-05)
 ├── evals/
-│   ├── golden.jsonl                           # Itens originais preservados + cobertura adicional
+│   ├── golden.jsonl                           # Itens originais preservados sem alteração
 │   ├── incidents.jsonl                        # Itens determinísticos de regressão (INC-01 a INC-06)
 │   ├── attacks.jsonl                          # Baseline das 4 formas de conteúdo hostil (INC-05)
 │   ├── baselines/v1-baseline.json             # Baseline imutável gerada na tag v1-baseline
